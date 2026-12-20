@@ -1,4 +1,4 @@
- #!/usr/bin/env python3
+#!/usr/bin/env python3
 import requests
 import re
 import os
@@ -6,36 +6,41 @@ from datetime import datetime
 
 # ------------------ CONFIGURATION ------------------
 PLAYLISTS = [
-    {"name": "Live Events", "icon": "📺", "url": "https://l3.streamstar18.workers.dev"},
-    {"name": "FANCODE", "icon": "🏏", "url": "https://raw.githubusercontent.com/doctor-8trange/zyphx8/refs/heads/main/data/fancode.m3u"},
-    {"name": "SONYLIV", "icon": "📺", "url": "https://raw.githubusercontent.com/drmlive/sliv-live-events/refs/heads/main/sonyliv.m3u"},
-    {"name": "WILLOW", "icon": "🏏", "url": "https://raw.githubusercontent.com/srhady/willow-event/refs/heads/main/live_sports.m3u"},
-    {"name": "PRIMEVIDEO", "icon": "📺", "url": "https://raw.githubusercontent.com/srhady/willow-event/refs/heads/main/primevideo_sports.m3u"},
-    {"name": "AXSPORTS", "icon": "🏏", "url": "https://raw.githubusercontent.com/srhady/axsports/refs/heads/main/playlist.m3u"},
-    {"name": "JIO-TV", "icon": "📡", "url": "https://sportlink-jiotv10.vercel.app/jtv.m3u"},
-    {"name": "ZEE", "icon": "📺", "url": "https://raw.githubusercontent.com/sportlive18/jio-tv-auto-update-playlist/refs/heads/main/zee.m3u"},
-    {"name": "SONY", "icon": "📺", "url": "https://raw.githubusercontent.com/sportlive18/jio-tv-auto-update-playlist/refs/heads/main/sony.m3u"},
-    {"name": "SUN", "icon": "☀️", "url": "https://raw.githubusercontent.com/sportlive18/jio-tv-auto-update-playlist/refs/heads/main/sun.m3u"},
-    {"name": "HOTSTAR", "icon": "⭐", "url": "https://jhsevetns-fhd.rtxcric.workers.dev/playlist.m3u"},
-    {"name": "Sports Special", "icon": "🏟️", "url": "https://sportlink-fifa-live.pages.dev/star.m3u"},
+    {"name": "FANCODE",     "icon": "🏏", "url": "https://raw.githubusercontent.com/doctor-8trange/zyphx8/refs/heads/main/data/fancode.m3u"},
+    {"name": "SONYLIV",     "icon": "📺", "url": "https://raw.githubusercontent.com/drmlive/sliv-live-events/refs/heads/main/sonyliv.m3u"},
+    {"name": "WILLOW",      "icon": "🏏", "url": "https://raw.githubusercontent.com/srhady/willow-event/refs/heads/main/live_sports.m3u"},
+    {"name": "PRIMEVIDEO",  "icon": "📺", "url": "https://raw.githubusercontent.com/doctor-8trange/tekzya9/refs/heads/main/data/primevideoindia.m3u"},
+    {"name": "VZY",         "icon": "🎬", "url": "https://premiumplugx.me/vzy/playlist.php"},
+    {"name": "JIO-TV",      "icon": "📡", "url": "https://sportlink-playlist.pages.dev/zio.m3u"},
+    {"name": "ZEE",         "icon": "📺", "url": "https://vk-playlist.pages.dev/zee3.m3u"},
+    {"name": "SONY",        "icon": "📺", "url": "https://vk-playlist.pages.dev/sony.m3u"},
+    {"name": "SUN",         "icon": "☀️", "url": "https://vk-playlist.pages.dev/sun.m3u"},
+    {"name": "Jio Hotstar", "icon": "⭐", "url": "https://sportlink-playlist.pages.dev/tstar.m3u"},
 ]
 
-OUTPUT_FILE = "combined.m3u"
-EPG_URL = "https://www.tsepg.cf/epg.xml.gz"   # single URL (no pipe)
+OUTPUT_FILE = "Combined.m3u"
+EPG_URL = "https://www.tsepg.cf/epg.xml.gz"
+
+# ------------------ BRANDING SUFFIXES ------------------
+SPORTLINK_SUFFIX = " | Sportlink"
+VIRAT10_SUFFIX = " @virat10"
 
 # ------------------ CATEGORY OVERRIDE PER SOURCE ------------------
+# If a source is listed here, ALL its channels go into that single category.
+# If NOT listed, the script will:
+#   1. Use the channel's own group-title from the playlist (if present), OR
+#   2. Fall back to keyword categorization (categorize_channel) if no group-title.
 SOURCE_CATEGORY_OVERRIDE = {
-    "Live Events": "Live Events",
     "FANCODE":     "Fancode",
     "SONYLIV":     "SonyLIV",
+    "Jio Hotstar": "Jio Hotstar",
     "WILLOW":      "Willow",
     "PRIMEVIDEO":  "Prime Video",
-    "AXSPORTS":    "AXS",
     "HOTSTAR":     "Hotstar",
     "Sports Special": "Sports Special",
 }
 
-# ------------------ KEYWORD CATEGORY MAPPING ------------------
+# ------------------ KEYWORD CATEGORY MAPPING (fallback only) ------------------
 CATEGORY_MAP = {
     "Assamese":   ["assamese", "asomiya"],
     "Bengali":    ["bengali", "bangla", "bn"],
@@ -75,17 +80,23 @@ DEFAULT_CATEGORY = "Other"
 
 # ------------------ CATEGORY ORDER (first = top) ------------------
 CATEGORY_ORDER = [
-    "Sports Special",
-    "Live Events",
-    "Fancode",
-    "SonyLIV",
-    "Willow",
-    "Prime Video",
-    "AXS",
-    "Hotstar",
+    "Sports Special | Sportlink",
+    "Live Events | Sportlink",
+    "Fancode | Sportlink",
+    "SonyLIV | Sportlink",
+    "Willow | Sportlink",
+    "Prime Video | Sportlink",
+    "Hotstar | Sportlink",
+    "Jio Hotstar | Sportlink",
+    # VZY's own groups appear below (Movies, Entertainment, Music, News, Sports)
+    "Movies | Sportlink",
+    "Entertainment | Sportlink",
+    "Music | Sportlink",
+    "News | Sportlink",
+    "Sports | Sportlink",
 ]
 
-# ------------------ HELPER FUNCTIONS (defined before main) ------------------
+# ------------------ HELPER FUNCTIONS ------------------
 def fetch_playlist(url):
     try:
         print(f"  📥 Fetching: {url}")
@@ -124,6 +135,16 @@ def get_channel_title(block):
                 return parts[1].strip()
     return None
 
+def get_group_title(block):
+    """Extract the existing group-title="..." value from the #EXTINF line."""
+    for line in block:
+        if line.startswith('#EXTINF'):
+            m = re.search(r'group-title="([^"]*)"', line)
+            if m:
+                val = m.group(1).strip()
+                return val if val else None
+    return None
+
 def categorize_channel(title):
     if not title:
         return DEFAULT_CATEGORY
@@ -135,13 +156,35 @@ def categorize_channel(title):
     return DEFAULT_CATEGORY
 
 def fix_channel_block(block, category):
+    """Apply branding suffixes and set correct group-title."""
     new_block = []
     for line in block:
         if line.startswith('#EXTINF'):
+            # --- 1. Append @virat10 to tvg-name (or add it if missing) ---
+            if 'tvg-name=' in line:
+                line = re.sub(
+                    r'tvg-name="([^"]*)"',
+                    lambda m: f'tvg-name="{m.group(1).strip()}{VIRAT10_SUFFIX}"',
+                    line
+                )
+            else:
+                # No tvg-name — create one from the channel title
+                parts = line.rsplit(',', 1)
+                if len(parts) > 1:
+                    title = parts[1].strip()
+                    if line.startswith('#EXTINF:-1 '):
+                        line = line.replace(
+                            '#EXTINF:-1 ',
+                            f'#EXTINF:-1 tvg-name="{title}{VIRAT10_SUFFIX}" ',
+                            1
+                        )
+
+            # --- 2. Set group-title to the category (which already has | Sportlink) ---
             if 'group-title=' in line:
                 line = re.sub(r'group-title="[^"]*"', f'group-title="{category}"', line)
             else:
                 line = re.sub(r'(#EXTINF:[^,]+)', r'\1 group-title="' + category + '"', line)
+
             new_block.append(line)
         else:
             new_block.append(line)
@@ -167,10 +210,20 @@ def main():
 
         for block in extract_channel_blocks(lines):
             if override_cat:
-                category = override_cat
+                # Hard override — all channels go into one category
+                base_category = override_cat
             else:
-                title = get_channel_title(block)
-                category = categorize_channel(title)
+                # Prefer the channel's own group-title from the playlist
+                own_group = get_group_title(block)
+                if own_group:
+                    base_category = own_group
+                else:
+                    # Fall back to keyword categorization
+                    title = get_channel_title(block)
+                    base_category = categorize_channel(title)
+
+            # Append Sportlink suffix to every category
+            category = f"{base_category}{SPORTLINK_SUFFIX}"
             all_channels.append((category, block))
 
     # Group by category
@@ -194,7 +247,6 @@ def main():
         blocks = groups[cat]
         count = len(blocks)
         total += count
-        # Use a plain comment for section header (not #EXTINF)
         out_lines.append(f'#===== {cat} ({count} channels) =====')
         for block in blocks:
             fixed = fix_channel_block(block, cat)
@@ -209,6 +261,7 @@ def main():
     try:
         with open(OUTPUT_FILE, 'w', encoding='utf-8') as f:
             f.write('\n'.join(out_lines))
+            f.write('\n')  # final newline
         print("\n" + "=" * 50)
         print(f"✅ Successfully created {OUTPUT_FILE}")
         print(f"📊 Total channels: {total}")
